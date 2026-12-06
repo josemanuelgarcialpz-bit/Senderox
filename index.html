@@ -1,0 +1,2147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a1411" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SENDEROX" />
+  <title>SENDEROX — Rutas Reales y Navegación GPS</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'sans-serif'],
+          },
+          colors: {
+            alpine: {
+              950: '#0a1411',
+              900: '#10211c',
+              800: '#18322a',
+              700: '#21463b',
+            },
+            komoot: {
+              green: '#6aa127',
+              greenDark: '#53801d',
+              orange: '#f97316',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #f3f5f4;
+      color: #16201c;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Marcador pulsante azul para GPS real del dispositivo */
+    .gps-pulse-marker {
+      position: relative;
+      width: 24px;
+      height: 24px;
+    }
+    .gps-pulse-core {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      width: 14px;
+      height: 14px;
+      background: #2563eb;
+      border: 2.5px solid #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      z-index: 2;
+    }
+    .gps-pulse-ring {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 24px;
+      height: 24px;
+      background: rgba(37, 99, 235, 0.35);
+      border-radius: 50%;
+      animation: pulseRing 2s infinite ease-out;
+      z-index: 1;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.8); opacity: 0.95; }
+      100% { transform: scale(2.8); opacity: 0; }
+    }
+
+    input[type="range"] {
+      accent-color: #6aa127;
+    }
+
+    .screen-transition {
+      transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #route-map {
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-komoot-green selection:text-white">
+
+  <!-- ===================================================================== -->
+  <!-- 1. CARÁTULA DE BIENVENIDA TOPOGRÁFICA                                 -->
+  <!-- ===================================================================== -->
+  <section id="splash-screen" class="fixed inset-0 z-50 flex flex-col justify-between bg-alpine-950 text-white overflow-y-auto screen-transition">
+    <!-- Curvas de nivel topográficas SVG -->
+    <svg class="fixed inset-0 w-full h-full opacity-20 pointer-events-none" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="topoGlow" cx="50%" cy="40%" r="65%">
+          <stop offset="0%" stop-color="#2ecc71" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="#0a1411" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="800" height="900" fill="url(#topoGlow)" />
+      <g fill="none" stroke="#58d68d" stroke-width="1.3">
+        <path d="M-80,140 C120,80 280,240 480,180 C680,120 760,260 890,210" />
+        <path d="M-80,210 C140,140 270,320 490,250 C690,185 750,330 890,280" />
+        <path d="M-80,290 C160,210 260,400 500,320 C700,250 740,410 890,350" />
+        <path d="M-80,380 C180,290 250,490 510,400 C710,330 730,490 890,430" />
+        <path d="M-80,480 C190,380 260,590 520,490 C710,420 730,580 890,520" />
+        <path d="M-80,590 C170,490 290,690 510,600 C690,530 740,680 890,620" />
+        <path d="M-80,710 C150,610 310,800 500,710 C670,630 750,780 890,720" />
+        <ellipse cx="470" cy="360" rx="135" ry="75" transform="rotate(-14 470 360)" />
+        <ellipse cx="470" cy="360" rx="85" ry="44" transform="rotate(-14 470 360)" />
+        <ellipse cx="470" cy="360" rx="35" ry="18" transform="rotate(-14 470 360)" />
+      </g>
+    </svg>
+
+    <!-- Cabecera carátula -->
+    <header class="relative z-10 flex items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
+      <div class="flex items-center gap-2 text-xs font-semibold tracking-widest uppercase text-emerald-300/95 bg-white/5 border border-white/10 px-3.5 py-1.5 rounded-full backdrop-blur-md">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        GPS Satélite & Cartografía Real
+      </div>
+      <span class="text-xs font-medium text-white/50">PWA OUTDOOR</span>
+    </header>
+
+    <!-- Contenido central carátula -->
+    <main class="relative z-10 flex flex-col items-center text-center px-6 max-w-2xl mx-auto my-auto py-8">
+      <!-- Emblema SENDEROX -->
+      <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-br from-komoot-green to-emerald-800 p-0.5 shadow-2xl shadow-emerald-950/80 mb-6 flex items-center justify-center">
+        <div class="w-full h-full bg-alpine-900/95 rounded-[22px] flex items-center justify-center">
+          <svg class="w-16 h-16" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M8 48L24 20L35 37L43 26L56 48H8Z" fill="#2ecc71" fill-opacity="0.22" stroke="#58d68d" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M22 48C25 42 34 42 32 36C30 31 39 30 43 26" stroke="#f97316" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="46" cy="16" r="7" fill="#10211c" stroke="#f97316" stroke-width="2"/>
+            <path d="M46 11L48 16L46 21L44 16L46 11Z" fill="#f97316"/>
+          </svg>
+        </div>
+      </div>
+
+      <h1 class="font-display text-4xl sm:text-6xl font-extrabold tracking-tight text-white mb-3">
+        SENDERO<span class="text-komoot-green">X</span>
+      </h1>
+
+      <p class="text-base sm:text-xl text-emerald-100/85 font-medium max-w-lg leading-relaxed mb-6">
+        Conecta el GPS de tu móvil, rastrea todos los senderos y rutas calientes de tu zona y navega sobre mapa topográfico en vivo.
+      </p>
+
+      <!-- Modalidades -->
+      <div class="flex flex-wrap justify-center gap-2 mb-7 max-w-lg">
+        <span class="px-3 py-1 rounded-full bg-orange-500/20 text-xs font-bold text-orange-300 border border-orange-400/30">🔥 Rutas Calientes</span>
+        <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-medium text-emerald-200 border border-white/10"><i class="fa-solid fa-person-hiking mr-1.5 text-komoot-green"></i>Senderismo</span>
+        <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-medium text-emerald-200 border border-white/10"><i class="fa-solid fa-mountain mr-1.5 text-komoot-green"></i>Trekking</span>
+        <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-medium text-emerald-200 border border-white/10"><i class="fa-solid fa-person-running mr-1.5 text-orange-400"></i>Trail Running</span>
+        <span class="px-3 py-1 rounded-full bg-white/10 text-xs font-medium text-emerald-200 border border-white/10"><i class="fa-solid fa-bicycle mr-1.5 text-emerald-400"></i>Gravel & MTB</span>
+      </div>
+
+      <!-- Acciones principales -->
+      <div class="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+        <button id="btn-enter-gps" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-komoot-green hover:bg-komoot-greenDark text-white font-bold text-base shadow-xl shadow-komoot-green/30 transition-all transform active:scale-95 flex items-center justify-center gap-3 cursor-pointer">
+          <i class="fa-solid fa-location-crosshairs text-lg"></i>
+          <span>Usar mi GPS y explorar</span>
+        </button>
+        <button id="btn-enter-manual" class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-semibold text-sm border border-white/15 transition-all active:scale-95 cursor-pointer">
+          Elegir zona manualmente
+        </button>
+      </div>
+
+      <!-- Búsqueda directa desde la carátula -->
+      <div class="w-full max-w-md mt-4 flex gap-2">
+        <input
+          type="text"
+          id="splash-search-input"
+          placeholder="O escribe un municipio o sierra (ej. Grazalema, Picos de Europa)..."
+          class="flex-1 px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-emerald-200/60 text-xs sm:text-sm focus:outline-none focus:border-komoot-green"
+        />
+        <button id="btn-splash-search" class="px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer">
+          Ir
+        </button>
+      </div>
+
+      <!-- Aviso si se abre dentro de visor embebido / iframe (ej. app de Gemini en iOS) o file:// -->
+      <div id="splash-embedded-warning" class="hidden mt-5 max-w-md bg-amber-500/15 border border-amber-400/40 rounded-2xl p-3.5 text-left text-xs text-amber-200">
+        <div class="font-bold text-amber-300 mb-1"><i class="fa-solid fa-mobile-screen-button mr-1.5"></i>Visor interno detectado</div>
+        Estás abriendo la app dentro de un visor embebido. En iPhone, iOS bloquea el GPS dentro de visores internos. Para usar tu GPS real, abre tu enlace de <strong>GitHub Pages</strong> directamente en <strong>Safari o Chrome</strong>.
+      </div>
+    </main>
+
+    <!-- Pie de carátula -->
+    <footer class="relative z-10 px-6 pb-6 text-center text-xs text-white/45 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-6">
+      <span><i class="fa-solid fa-satellite-dish mr-1.5 text-emerald-400"></i>Rastreo completo OpenStreetMap / Overpass</span>
+      <span><i class="fa-solid fa-file-arrow-down mr-1.5 text-orange-400"></i>Exportación GPX y Modo Offline</span>
+    </footer>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 2. APLICACIÓN PRINCIPAL (EXPLORADOR Y FILTROS ESTILO KOMOOT)          -->
+  <!-- ===================================================================== -->
+  <div id="main-app" class="min-h-screen flex flex-col">
+
+    <!-- Barra superior fija -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-200/80 shadow-2xs">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <!-- Marca -->
+        <div class="flex items-center gap-2.5 cursor-pointer" id="btn-show-splash" title="Volver a la carátula">
+          <div class="w-9 h-9 rounded-xl bg-alpine-900 flex items-center justify-center shadow-sm">
+            <svg class="w-6 h-6" viewBox="0 0 64 64" fill="none">
+              <path d="M8 48L24 20L35 37L43 26L56 48H8Z" fill="#2ecc71" fill-opacity="0.3" stroke="#58d68d" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M22 48C25 42 34 42 32 36C30 31 39 30 43 26" stroke="#f97316" stroke-width="3.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <span class="font-display font-extrabold text-xl tracking-tight text-alpine-950">SENDERO<span class="text-komoot-green">X</span></span>
+        </div>
+
+        <!-- Botones de cabecera: Guardadas + GPS del móvil -->
+        <div class="flex items-center gap-2">
+          <button id="btn-saved-routes" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition flex items-center gap-1.5 cursor-pointer">
+            <i class="fa-solid fa-bookmark text-komoot-green"></i>
+            <span class="hidden sm:inline">Offline</span>
+            <span id="saved-count-badge" class="bg-komoot-green text-white text-[11px] font-bold px-1.5 py-0.2 rounded-full">0</span>
+          </button>
+
+          <button id="btn-header-gps" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-alpine-900 hover:bg-alpine-800 transition flex items-center gap-2 shadow-sm cursor-pointer">
+            <i id="header-gps-icon" class="fa-solid fa-location-crosshairs text-emerald-400"></i>
+            <span id="header-location-label" class="max-w-[135px] sm:max-w-[210px] truncate">Usar mi GPS</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Panel de Búsqueda Geográfica, Telemetría GPS Actual y Radio -->
+    <section class="bg-gradient-to-b from-alpine-900 to-alpine-800 text-white py-5 px-4 sm:px-6 shadow-md">
+      <div class="max-w-7xl mx-auto space-y-4">
+
+        <!-- Barra de estado GPS del móvil -->
+        <div id="gps-status-strip" class="flex flex-wrap items-center justify-between gap-2 bg-white/10 border border-white/15 rounded-2xl px-3.5 py-2.5 text-xs">
+          <div class="flex items-center gap-2">
+            <span id="gps-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <span id="gps-status-text" class="font-medium text-emerald-100">Ubicación manual activa. Pulsa "Usar mi GPS" para conectar con el satélite de tu móvil.</span>
+          </div>
+          <div id="gps-coords-pill" class="font-mono text-[11px] bg-black/30 text-emerald-300 px-2.5 py-1 rounded-lg">
+            36.7586, -5.3669
+          </div>
+        </div>
+
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <!-- Buscador por texto o GPS -->
+          <div class="flex-1">
+            <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-300 mb-1.5">
+              <i class="fa-solid fa-map-pin mr-1"></i> Zona de exploración o punto de partida GPS
+            </label>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="relative flex-1">
+                <input
+                  type="text"
+                  id="location-search-input"
+                  placeholder="Buscar municipio, sierra o parque (ej. Grazalema, Picos de Europa, Jerez...)"
+                  class="w-full pl-10 pr-4 py-3 rounded-xl bg-white text-gray-900 placeholder-gray-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-komoot-green shadow-sm"
+                />
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-3.5 text-gray-400"></i>
+              </div>
+              <div class="flex gap-2">
+                <button id="btn-search-place" class="flex-1 sm:flex-none px-5 py-3 rounded-xl bg-komoot-green hover:bg-komoot-greenDark text-white font-bold text-sm transition shadow-sm cursor-pointer">
+                  Buscar zona
+                </button>
+                <button id="btn-use-gps-box" class="px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition flex items-center justify-center gap-2 shadow-sm cursor-pointer" title="Conectar con el GPS del dispositivo">
+                  <i class="fa-solid fa-location-crosshairs"></i>
+                  <span>Mi GPS</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Destinos rápidos -->
+            <div class="flex items-center gap-2 mt-2.5 overflow-x-auto no-scrollbar pb-1">
+              <span class="text-[11px] text-emerald-200/75 whitespace-nowrap">Explorar zonas:</span>
+              <button class="preset-loc-btn text-xs bg-white/10 hover:bg-white/20 text-emerald-100 px-2.5 py-1 rounded-lg whitespace-nowrap transition cursor-pointer" data-lat="36.7586" data-lon="-5.3669" data-name="Sierra de Grazalema, Cádiz">Sierra de Grazalema</button>
+              <button class="preset-loc-btn text-xs bg-white/10 hover:bg-white/20 text-emerald-100 px-2.5 py-1 rounded-lg whitespace-nowrap transition cursor-pointer" data-lat="43.1965" data-lon="-4.8208" data-name="Picos de Europa, Asturias">Picos de Europa</button>
+              <button class="preset-loc-btn text-xs bg-white/10 hover:bg-white/20 text-emerald-100 px-2.5 py-1 rounded-lg whitespace-nowrap transition cursor-pointer" data-lat="36.6850" data-lon="-6.1261" data-name="Jerez de la Frontera, Cádiz">Jerez de la Frontera</button>
+              <button class="preset-loc-btn text-xs bg-white/10 hover:bg-white/20 text-emerald-100 px-2.5 py-1 rounded-lg whitespace-nowrap transition cursor-pointer" data-lat="42.6716" data-lon="0.0352" data-name="Ordesa y Monte Perdido, Huesca">Pirineos (Ordesa)</button>
+            </div>
+          </div>
+
+          <!-- Selector de Radio en Kilómetros -->
+          <div class="lg:w-72 bg-white/10 border border-white/15 rounded-2xl p-3.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-emerald-200 uppercase tracking-wide">Radio de búsqueda</span>
+              <span id="radius-value-label" class="text-sm font-extrabold text-white bg-komoot-green px-2.5 py-0.5 rounded-lg">15 km</span>
+            </div>
+            <input type="range" id="radius-slider" min="5" max="45" step="5" value="15" class="w-full h-2 bg-white/20 rounded-lg cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-emerald-200/70 mt-1">
+              <span>5 km</span>
+              <span>25 km</span>
+              <span>45 km</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Barra de Deportes (Estilo Komoot + 🔥 Rutas Calientes) y Filtros Técnicos -->
+    <section class="bg-white border-b border-gray-200 sticky top-16 z-20 shadow-2xs">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3">
+        <!-- Modalidades deportivas + Rutas Calientes -->
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2" id="sport-pills-container">
+          <button class="sport-pill active flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition cursor-pointer bg-komoot-green text-white shadow-xs" data-sport="all">
+            <i class="fa-solid fa-compass"></i> Todas
+          </button>
+          <button class="sport-pill flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold whitespace-nowrap transition cursor-pointer bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100" data-sport="hot">
+            <span>🔥</span> Rutas Calientes
+          </button>
+          <button class="sport-pill flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-gray-100 text-gray-700 hover:bg-gray-200" data-sport="hiking">
+            <i class="fa-solid fa-person-hiking"></i> Senderismo
+          </button>
+          <button class="sport-pill flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-gray-100 text-gray-700 hover:bg-gray-200" data-sport="trekking">
+            <i class="fa-solid fa-mountain"></i> Trekking / Montaña
+          </button>
+          <button class="sport-pill flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-gray-100 text-gray-700 hover:bg-gray-200" data-sport="running">
+            <i class="fa-solid fa-person-running"></i> Trail Running
+          </button>
+          <button class="sport-pill flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-gray-100 text-gray-700 hover:bg-gray-200" data-sport="gravel">
+            <i class="fa-solid fa-road-spikes"></i> Gravel
+          </button>
+          <button class="sport-pill flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-gray-100 text-gray-700 hover:bg-gray-200" data-sport="mtb">
+            <i class="fa-solid fa-bicycle"></i> Ciclismo MTB
+          </button>
+          <button class="sport-pill flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition cursor-pointer bg-gray-100 text-gray-700 hover:bg-gray-200" data-sport="road">
+            <i class="fa-solid fa-person-biking"></i> Ciclismo Carretera
+          </button>
+        </div>
+
+        <!-- Filtros por distancia, dificultad, trazado y orden -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-gray-100">
+          <select id="filter-distance" class="w-full text-xs sm:text-sm font-medium bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:border-komoot-green">
+            <option value="all">Distancia máx: Todas</option>
+            <option value="5">Hasta 5 km</option>
+            <option value="12">Hasta 12 km</option>
+            <option value="25">Hasta 25 km</option>
+            <option value="50">Hasta 50 km</option>
+          </select>
+
+          <select id="filter-difficulty" class="w-full text-xs sm:text-sm font-medium bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:border-komoot-green">
+            <option value="all">Dificultad: Todas</option>
+            <option value="Fácil">Fácil</option>
+            <option value="Moderada">Moderada</option>
+            <option value="Exigente">Exigente</option>
+          </select>
+
+          <select id="filter-shape" class="w-full text-xs sm:text-sm font-medium bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:border-komoot-green">
+            <option value="all">Recorrido: Todos</option>
+            <option value="Circular">Circular</option>
+            <option value="Lineal">Lineal</option>
+          </select>
+
+          <select id="filter-sort" class="w-full text-xs sm:text-sm font-medium bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:border-komoot-green">
+            <option value="popularity">Orden: 🔥 Más populares</option>
+            <option value="proximity">Más cercanas</option>
+            <option value="distance_asc">Menor distancia</option>
+            <option value="distance_desc">Mayor distancia</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cuerpo Principal -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+
+      <!-- Encabezado de resultados + Enlaces externos centrados en las coordenadas -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+        <div>
+          <h2 id="results-heading" class="font-display font-bold text-lg sm:text-xl text-gray-900">
+            Preparando búsqueda real...
+          </h2>
+          <p id="results-subtext" class="text-xs sm:text-sm text-gray-500">
+            Rastreo completo de senderos y rutas oficiales en OpenStreetMap
+          </p>
+        </div>
+
+        <!-- Enlaces a portales externos en las coordenadas activas -->
+        <div class="flex flex-wrap items-center gap-1.5 bg-white px-3 py-2 rounded-2xl border border-gray-200 shadow-2xs">
+          <span class="text-[11px] font-semibold text-gray-500 mr-1"><i class="fa-solid fa-globe text-komoot-green mr-1"></i>Ver zona en:</span>
+          <a id="ext-wikiloc" href="#" target="_blank" rel="noopener" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition">Wikiloc <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>
+          <a id="ext-komoot" href="#" target="_blank" rel="noopener" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-lime-50 text-lime-700 hover:bg-lime-100 transition">Komoot <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>
+          <a id="ext-waymarked" href="#" target="_blank" rel="noopener" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 transition">Waymarked <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>
+          <a id="ext-alltrails" href="#" target="_blank" rel="noopener" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 transition">AllTrails <i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></a>
+        </div>
+      </div>
+
+      <!-- Panel de Diagnóstico / Alerta de Permisos GPS o Red -->
+      <div id="diagnostic-banner" class="hidden mb-5 rounded-2xl bg-amber-50 border border-amber-300 p-4 text-amber-950 shadow-xs">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <i id="diagnostic-icon" class="fa-solid fa-triangle-exclamation text-amber-600 text-lg mt-0.5"></i>
+            <div class="text-xs sm:text-sm space-y-1">
+              <div id="diagnostic-title" class="font-bold text-amber-900">Aviso de ubicación GPS</div>
+              <p id="diagnostic-message" class="text-amber-800 leading-relaxed"></p>
+            </div>
+          </div>
+          <button onclick="document.getElementById('diagnostic-banner').classList.add('hidden')" class="text-amber-700 hover:text-amber-950 p-1">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Esqueleto de carga -->
+      <div id="loading-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="bg-white rounded-3xl p-5 border border-gray-200 animate-pulse space-y-4">
+          <div class="h-32 bg-gray-200 rounded-2xl"></div>
+          <div class="h-5 bg-gray-200 rounded w-3/4"></div>
+          <div class="h-4 bg-gray-200 rounded w-1/2"></div>
+          <div class="grid grid-cols-3 gap-2 pt-2">
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+          </div>
+        </div>
+        <div class="bg-white rounded-3xl p-5 border border-gray-200 animate-pulse space-y-4 hidden md:block">
+          <div class="h-32 bg-gray-200 rounded-2xl"></div>
+          <div class="h-5 bg-gray-200 rounded w-3/4"></div>
+          <div class="h-4 bg-gray-200 rounded w-1/2"></div>
+          <div class="grid grid-cols-3 gap-2 pt-2">
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+          </div>
+        </div>
+        <div class="bg-white rounded-3xl p-5 border border-gray-200 animate-pulse space-y-4 hidden lg:block">
+          <div class="h-32 bg-gray-200 rounded-2xl"></div>
+          <div class="h-5 bg-gray-200 rounded w-3/4"></div>
+          <div class="h-4 bg-gray-200 rounded w-1/2"></div>
+          <div class="grid grid-cols-3 gap-2 pt-2">
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+            <div class="h-9 bg-gray-200 rounded-xl"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cuadrícula de rutas reales -->
+      <div id="routes-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 hidden"></div>
+
+      <!-- Estado vacío real -->
+      <div id="empty-state" class="hidden bg-white rounded-3xl border border-gray-200 p-8 sm:p-10 text-center max-w-lg mx-auto my-8 shadow-xs">
+        <div class="w-16 h-16 rounded-2xl bg-gray-100 text-gray-400 flex items-center justify-center mx-auto mb-4 text-2xl">
+          <i class="fa-solid fa-route"></i>
+        </div>
+        <h3 id="empty-state-title" class="font-display font-bold text-lg text-gray-900 mb-1.5">Sin rutas encontradas con estos criterios</h3>
+        <p id="empty-state-desc" class="text-sm text-gray-500 mb-6 leading-relaxed">
+          No se han encontrado senderos catalogados en OpenStreetMap dentro de este radio y filtros. Prueba a ampliar los kilómetros de búsqueda o restablecer los filtros.
+        </p>
+        <div class="flex flex-wrap justify-center gap-2.5">
+          <button id="btn-retry-search" class="px-5 py-2.5 rounded-xl bg-alpine-900 text-white font-semibold text-sm hover:bg-alpine-800 transition cursor-pointer">
+            <i class="fa-solid fa-rotate-right mr-1.5"></i>Reintentar consulta
+          </button>
+          <button id="btn-reset-filters" class="px-5 py-2.5 rounded-xl bg-komoot-green text-white font-semibold text-sm hover:bg-komoot-greenDark transition cursor-pointer">
+            Restablecer filtros
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. VISOR DETALLADO DE RUTA Y NAVEGACIÓN GPS EN VIVO (FULLSCREEN)      -->
+  <!-- ===================================================================== -->
+  <div id="route-detail-modal" class="fixed inset-0 z-40 bg-white hidden flex-col overflow-hidden">
+
+    <!-- Barra superior del visor de ruta -->
+    <div class="bg-alpine-950 text-white px-4 py-3 flex items-center justify-between gap-3 border-b border-white/10 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="btn-close-detail" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white shrink-0 transition cursor-pointer" title="Volver al listado">
+          <i class="fa-solid fa-arrow-left"></i>
+        </button>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="detail-sport-badge" class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-komoot-green text-white">Senderismo</span>
+            <span id="detail-difficulty-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-white/15 text-emerald-200">Moderada</span>
+            <span id="detail-hot-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded bg-orange-500/30 text-orange-200 border border-orange-400/40">🔥 Ruta Caliente</span>
+          </div>
+          <h2 id="detail-title" class="font-display font-bold text-base sm:text-lg truncate mt-0.5">Nombre de la ruta</h2>
+        </div>
+      </div>
+
+      <!-- Acciones: Guardar Offline + Descargar GPX -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-detail-save" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer" title="Guardar en memoria para usar sin cobertura">
+          <i class="fa-regular fa-bookmark"></i>
+          <span class="hidden sm:inline">Offline</span>
+        </button>
+        <button id="btn-detail-gpx" class="px-3 py-2 rounded-xl bg-komoot-orange hover:bg-orange-600 text-white text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer" title="Descargar archivo GPX">
+          <i class="fa-solid fa-download"></i>
+          <span>GPX</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Cuerpo dividido: Mapa Topográfico + Panel GPS y Ficha Técnica -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+      <!-- Contenedor del Mapa Leaflet -->
+      <div class="relative w-full h-[55vh] lg:h-full lg:flex-1 bg-gray-200">
+        <div id="route-map"></div>
+
+        <!-- Selector de Capas Cartográficas -->
+        <div class="absolute top-3 right-3 z-20 bg-white/95 backdrop-blur-md rounded-xl shadow-md border border-gray-200 p-1 flex gap-1">
+          <button class="map-layer-btn active px-2.5 py-1.5 rounded-lg text-xs font-bold bg-alpine-900 text-white transition cursor-pointer" data-layer="topo">Topográfico</button>
+          <button class="map-layer-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-100 transition cursor-pointer" data-layer="osm">Mapa</button>
+          <button class="map-layer-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-100 transition cursor-pointer" data-layer="sat">Satélite</button>
+        </div>
+
+        <!-- Botones flotantes de navegación GPS en vivo sobre el mapa -->
+        <div class="absolute bottom-4 left-3 right-3 sm:left-4 sm:right-auto z-20 flex flex-wrap items-center gap-2">
+          <button id="btn-toggle-live-gps" class="px-4 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-blue-950/30 flex items-center gap-2 transition cursor-pointer">
+            <i class="fa-solid fa-location-arrow"></i>
+            <span id="live-gps-btn-text">Seguir mi GPS en vivo</span>
+          </button>
+
+          <button id="btn-center-user-gps" class="hidden px-3.5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition cursor-pointer" title="Centrar mapa en mi posición GPS">
+            <i class="fa-solid fa-crosshairs"></i>
+            <span>Centrar GPS</span>
+          </button>
+
+          <button id="btn-simulate-gps" class="px-3.5 py-3 rounded-2xl bg-white/95 hover:bg-white text-gray-800 font-semibold text-xs border border-gray-200 shadow-md flex items-center gap-1.5 transition cursor-pointer" title="Simular recorrido paso a paso">
+            <i class="fa-solid fa-play text-komoot-green"></i>
+            <span id="sim-gps-btn-text">Simular recorrido</span>
+          </button>
+
+          <button id="btn-recenter-route" class="w-11 h-11 rounded-2xl bg-white/95 hover:bg-white text-gray-800 border border-gray-200 shadow-md flex items-center justify-center transition cursor-pointer" title="Encuadrar toda la ruta">
+            <i class="fa-solid fa-expand"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel de Telemetría GPS, Perfil y Datos Reales -->
+      <div class="w-full lg:w-[420px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex-1 lg:flex-none overflow-y-auto p-4 sm:p-5 space-y-5">
+
+        <!-- Panel de Telemetría GPS Satélite en Tiempo Real -->
+        <div id="live-telemetry-panel" class="hidden rounded-2xl bg-blue-950 text-white p-4 shadow-md border border-blue-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-blue-300 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
+              <span id="telemetry-mode-label">GPS EN TIEMPO REAL</span>
+            </span>
+            <span id="telemetry-accuracy-pill" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-500/30 text-blue-200 border border-blue-400/30">
+              ±-- m
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-white/10 rounded-xl p-2">
+              <div class="text-[10px] text-blue-200 uppercase">Al sendero</div>
+              <div id="tel-dist-trail" class="font-display font-extrabold text-base text-white">-- m</div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2">
+              <div class="text-[10px] text-blue-200 uppercase">Restante</div>
+              <div id="tel-dist-remaining" class="font-display font-extrabold text-base text-emerald-300">-- km</div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2">
+              <div class="text-[10px] text-blue-200 uppercase">Progreso</div>
+              <div id="tel-progress" class="font-display font-extrabold text-base text-orange-300">0%</div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-[11px] text-blue-200/90 bg-black/25 px-3 py-1.5 rounded-xl font-mono">
+            <span id="tel-live-coords">Lat: --, Lon: --</span>
+            <span id="tel-speed-heading">Vel: -- km/h</span>
+          </div>
+
+          <p id="tel-guidance-text" class="text-xs text-blue-100 flex items-center gap-2">
+            <i class="fa-solid fa-compass text-emerald-400"></i>
+            <span>Esperando fijación de satélite...</span>
+          </p>
+        </div>
+
+        <!-- Métricas principales de la ruta -->
+        <div class="grid grid-cols-4 gap-2 bg-gray-50 p-3 rounded-2xl border border-gray-100 text-center">
+          <div>
+            <div class="text-[11px] text-gray-500 font-medium">Distancia</div>
+            <div id="detail-distance" class="font-display font-extrabold text-base sm:text-lg text-gray-900">-- km</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-gray-500 font-medium">Duración</div>
+            <div id="detail-duration" class="font-display font-extrabold text-base sm:text-lg text-gray-900">--</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-gray-500 font-medium">Trazado</div>
+            <div id="detail-shape" class="font-display font-bold text-xs sm:text-sm text-gray-800 mt-1">--</div>
+          </div>
+          <div>
+            <div class="text-[11px] text-gray-500 font-medium">Popularidad</div>
+            <div id="detail-popularity" class="font-display font-extrabold text-base sm:text-lg text-orange-600">--/100</div>
+          </div>
+        </div>
+
+        <!-- Perfil geométrico / elevación -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Perfil del trazado</span>
+            <span id="detail-profile-note" class="text-[11px] font-medium text-gray-500">Geometría real OSM</span>
+          </div>
+          <div class="bg-gray-50 border border-gray-200/80 rounded-2xl p-3">
+            <svg id="elevation-svg" class="w-full h-24 overflow-visible" viewBox="0 0 360 90" preserveAspectRatio="none"></svg>
+            <div class="flex justify-between text-[10px] text-gray-400 mt-1 font-medium">
+              <span>Inicio (0 km)</span>
+              <span id="elev-mid-km">Mitad</span>
+              <span id="elev-end-km">Fin</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ficha técnica real -->
+        <div class="space-y-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500">Datos cartográficos reales</h3>
+          <div class="bg-gray-50 rounded-2xl p-3.5 border border-gray-100 space-y-2 text-xs sm:text-sm">
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500"><i class="fa-solid fa-layer-group w-5 text-komoot-green"></i>Tipo de vía / superficie:</span>
+              <span id="detail-surface" class="font-semibold text-gray-800 text-right">--</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500"><i class="fa-solid fa-location-dot w-5 text-orange-500"></i>Distancia al inicio:</span>
+              <span id="detail-dist-from-user" class="font-semibold text-gray-800 text-right">--</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500"><i class="fa-solid fa-fire w-5 text-orange-500"></i>Índice de tránsito:</span>
+              <span id="detail-hot-reason" class="font-semibold text-gray-800 text-right">--</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-gray-500"><i class="fa-solid fa-database w-5 text-blue-500"></i>Identificador OSM:</span>
+              <span id="detail-source" class="font-semibold text-gray-800 text-right">--</span>
+            </div>
+          </div>
+          <p id="detail-description" class="text-xs sm:text-sm text-gray-600 leading-relaxed pt-1"></p>
+        </div>
+
+        <!-- Coordenadas de inicio y fin -->
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">Puntos de control GPS</h3>
+          <div id="detail-waypoints-list" class="space-y-2"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- LÓGICA JAVASCRIPT DE SENDEROX (GPS REAL + RASTREO EXHAUSTIVO + PWA)   -->
+  <!-- ===================================================================== -->
+  <script>
+    // =========================================================================
+    // 0. DETECCIÓN DE ENTORNO EMBEBIDO Y REGISTRO PWA EN MEMORIA
+    // =========================================================================
+    const IS_EMBEDDED_WEBVIEW = (() => {
+      try {
+        return window.self !== window.top;
+      } catch (_) {
+        return true;
+      }
+    })();
+
+    (function setupDynamicPwa() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0a1411"/><path d="M64 384L192 160L280 296L344 208L448 384H64Z" fill="#2ecc71" fill-opacity="0.28" stroke="#58d68d" stroke-width="20" stroke-linejoin="round"/><path d="M176 384C200 336 272 336 256 288C240 248 312 240 344 208" stroke="#f97316" stroke-width="24" stroke-linecap="round"/><circle cx="368" cy="128" r="52" fill="#10211c" stroke="#f97316" stroke-width="16"/></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+        const manifest = {
+          name: 'SENDEROX — Rutas y GPS de Montaña',
+          short_name: 'SENDEROX',
+          description: 'Rastreador de rutas reales, rutas calientes y navegación topográfica GPS',
+          start_url: './',
+          display: 'standalone',
+          background_color: '#0a1411',
+          theme_color: '#0a1411',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+
+        // Registrar Service Worker dinámico solo si es origen HTTPS/localhost válido
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          const swCode = `
+            const CACHE_NAME = 'senderox-shell-v1';
+            self.addEventListener('install', (e) => {
+              self.skipWaiting();
+            });
+            self.addEventListener('activate', (e) => {
+              e.waitUntil(clients.claim());
+            });
+            self.addEventListener('fetch', (e) => {
+              if (e.request.method !== 'GET') return;
+              e.respondWith(
+                fetch(e.request).catch(() => caches.match(e.request))
+              );
+            });
+          `;
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        }
+      } catch (e) {
+        console.warn('PWA setup:', e);
+      }
+    })();
+
+    // =========================================================================
+    // 1. ESTADO GLOBAL DE LA APLICACIÓN
+    // =========================================================================
+    const state = {
+      lat: 36.7586,
+      lon: -5.3669,
+      locationName: 'Sierra de Grazalema, Cádiz',
+      radiusKm: 15,
+      hasRealGpsFix: false,
+      lastGpsAccuracy: null,
+
+      // Filtros
+      sport: 'all',
+      maxDistanceFilter: 'all',
+      difficultyFilter: 'all',
+      shapeFilter: 'all',
+      sortBy: 'popularity',
+      showingSavedOnly: false,
+
+      // Datos
+      allRoutes: [],
+      filteredRoutes: [],
+      savedRoutes: JSON.parse(localStorage.getItem('senderox_saved_routes_v3') || '[]'),
+      selectedRoute: null,
+
+      // Mapa y Navegación
+      map: null,
+      mapLayers: {},
+      activeLayerKey: 'topo',
+      routePolyline: null,
+      routeMarkers: [],
+      userGpsMarker: null,
+      userAccuracyCircle: null,
+      watchId: null,
+      isLiveGpsActive: false,
+      autoPanUser: true,
+      simInterval: null,
+      simStepIndex: 0
+    };
+
+    const SPORT_META = {
+      hiking:   { label: 'Senderismo',         icon: 'fa-person-hiking',  color: '#6aa127', speedKmh: 4.0 },
+      trekking: { label: 'Trekking / Montaña', icon: 'fa-mountain',       color: '#15803d', speedKmh: 3.3 },
+      running:  { label: 'Trail Running',      icon: 'fa-person-running', color: '#f97316', speedKmh: 8.5 },
+      gravel:   { label: 'Gravel',             icon: 'fa-road-spikes',    color: '#d97706', speedKmh: 16.0 },
+      mtb:      { label: 'Ciclismo MTB',       icon: 'fa-bicycle',        color: '#0284c7', speedKmh: 13.5 },
+      road:     { label: 'Ciclismo Carretera', icon: 'fa-person-biking',  color: '#7c3aed', speedKmh: 23.0 }
+    };
+
+    const OVERPASS_ENDPOINTS = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+    ];
+
+    // =========================================================================
+    // 2. UTILIDADES MATEMÁTICAS Y DE DIAGNÓSTICO
+    // =========================================================================
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function calculateTrackDistanceKm(coords) {
+      let total = 0;
+      for (let i = 1; i < coords.length; i++) {
+        const segKm = haversineKm(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]);
+        // Ignorar saltos imposibles entre miembros disjuntos de una relación (> 1.5 km)
+        if (segKm <= 1.5) {
+          total += segKm;
+        }
+      }
+      return Number(total.toFixed(2));
+    }
+
+    function formatDuration(distanceKm, sportKey) {
+      const speed = (SPORT_META[sportKey] || SPORT_META.hiking).speedKmh;
+      const totalMinutes = Math.max(5, Math.round((distanceKm / speed) * 60));
+      const h = Math.floor(totalMinutes / 60);
+      const m = totalMinutes % 60;
+      return h > 0 ? `${h}h ${m.toString().padStart(2, '0')}m` : `${m} min`;
+    }
+
+    function showDiagnostic(title, message, isError = true) {
+      const banner = document.getElementById('diagnostic-banner');
+      const icon = document.getElementById('diagnostic-icon');
+      document.getElementById('diagnostic-title').textContent = title;
+      document.getElementById('diagnostic-message').innerHTML = message;
+
+      if (isError) {
+        banner.className = 'mb-5 rounded-2xl bg-amber-50 border border-amber-300 p-4 text-amber-950 shadow-xs';
+        icon.className = 'fa-solid fa-triangle-exclamation text-amber-600 text-lg mt-0.5';
+      } else {
+        banner.className = 'mb-5 rounded-2xl bg-emerald-50 border border-emerald-300 p-4 text-emerald-950 shadow-xs';
+        icon.className = 'fa-solid fa-circle-check text-emerald-600 text-lg mt-0.5';
+      }
+      banner.classList.remove('hidden');
+    }
+
+    function updateGpsStatusStrip() {
+      const dot = document.getElementById('gps-status-dot');
+      const text = document.getElementById('gps-status-text');
+      const coordsPill = document.getElementById('gps-coords-pill');
+
+      coordsPill.textContent = `${state.lat.toFixed(5)}, ${state.lon.toFixed(5)}${state.lastGpsAccuracy ? ` (±${Math.round(state.lastGpsAccuracy)}m)` : ''}`;
+
+      if (state.hasRealGpsFix) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse';
+        text.textContent = `GPS del dispositivo conectado en ${state.locationName}`;
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        text.textContent = `Explorando zona: ${state.locationName} (pulsa "Mi GPS" para usar tu ubicación real)`;
+      }
+    }
+
+    // =========================================================================
+    // 3. CONEXIÓN REAL AL GPS DEL DISPOSITIVO MÓVIL
+    // =========================================================================
+    function connectDeviceGps(dismissSplash = false) {
+      if (dismissSplash) dismissSplashScreen();
+
+      if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        showDiagnostic(
+          'Contexto no seguro detectado (file:// o HTTP)',
+          'El navegador móvil bloquea el acceso al chip GPS si abres el archivo localmente. Sube <strong>index.html</strong> a GitHub Pages (con <strong>HTTPS</strong>) para que el GPS funcione al instante.'
+        );
+        fetchRealRoutesFromOverpass();
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        showDiagnostic(
+          'Geolocalización no soportada',
+          'Este navegador no dispone de acceso a la API GPS. Puedes escribir tu municipio o sierra en el buscador superior.'
+        );
+        fetchRealRoutesFromOverpass();
+        return;
+      }
+
+      document.getElementById('header-location-label').textContent = 'Conectando GPS...';
+      document.getElementById('gps-status-text').textContent = 'Solicitando señal satélite de alta precisión al móvil...';
+
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          state.lat = position.coords.latitude;
+          state.lon = position.coords.longitude;
+          state.lastGpsAccuracy = position.coords.accuracy;
+          state.hasRealGpsFix = true;
+          state.showingSavedOnly = false;
+
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${state.lat}&lon=${state.lon}&zoom=13&accept-language=es`);
+            if (res.ok) {
+              const data = await res.json();
+              const addr = data.address || {};
+              const place = addr.village || addr.town || addr.city || addr.municipality || addr.county;
+              const province = addr.province || addr.state;
+              state.locationName = place ? (province && place !== province ? `${place}, ${province}` : place) : `GPS (${state.lat.toFixed(4)}, ${state.lon.toFixed(4)})`;
+            }
+          } catch (_) {
+            state.locationName = `GPS (${state.lat.toFixed(4)}, ${state.lon.toFixed(4)})`;
+          }
+
+          document.getElementById('header-location-label').textContent = state.locationName;
+          document.getElementById('location-search-input').value = state.locationName;
+          updateGpsStatusStrip();
+          showDiagnostic(
+            `GPS conectado (±${Math.round(state.lastGpsAccuracy)} metros de precisión)`,
+            `Ubicación fijada en <strong>${state.locationName}</strong>. Rastreando todas las rutas reales en un radio de ${state.radiusKm} km.`,
+            false
+          );
+          fetchRealRoutesFromOverpass();
+        },
+        (error) => {
+          state.hasRealGpsFix = false;
+          document.getElementById('header-location-label').textContent = state.locationName;
+          updateGpsStatusStrip();
+
+          let title = 'No se pudo obtener la ubicación GPS';
+          let msg = '';
+          if (error.code === 1) {
+            if (IS_EMBEDDED_WEBVIEW) {
+              title = 'GPS bloqueado por visor interno (iOS WebView)';
+              msg = 'Estás abriendo la aplicación dentro del visor embebido de otra app, donde iPhone bloquea la ubicación por seguridad. Abre tu enlace de <strong>GitHub Pages</strong> directamente en <strong>Safari o Chrome</strong>, o usa el buscador manual de arriba.';
+            } else {
+              title = 'Permiso de ubicación denegado en el navegador';
+              msg = 'En <strong>iPhone</strong> ve a <em>Ajustes &gt; Privacidad &gt; Localización &gt; Safari/Chrome</em> y marca <em>Permitir al usarse la app</em> con <em>Ubicación exacta</em>. En <strong>Android</strong> pulsa el candado de la barra de direcciones &gt; <em>Permisos &gt; Ubicación</em>.';
+            }
+          } else if (error.code === 2) {
+            title = 'Señal GPS no disponible';
+            msg = 'Comprueba que la <strong>Ubicación</strong> esté encendida en los ajustes rápidos del teléfono.';
+          } else {
+            title = 'Tiempo de espera agotado al buscar satélites';
+            msg = 'En interiores la señal GPS tarda más en fijarse. Sal al exterior o pulsa de nuevo en <strong>Mi GPS</strong>.';
+          }
+          showDiagnostic(title, msg, true);
+          fetchRealRoutesFromOverpass();
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    // =========================================================================
+    // 4. RASTREO EXHAUSTIVO EN OPENSTREETMAP + UNIÓN TOPOLÓGICA DE TRAMOS
+    // =========================================================================
+    async function fetchRealRoutesFromOverpass() {
+      const loadingGrid = document.getElementById('loading-grid');
+      const routesGrid = document.getElementById('routes-grid');
+      const emptyState = document.getElementById('empty-state');
+
+      loadingGrid.classList.remove('hidden');
+      routesGrid.classList.add('hidden');
+      emptyState.classList.add('hidden');
+
+      document.getElementById('results-heading').textContent = `Rastreando senderos y rutas en ${state.locationName}...`;
+      document.getElementById('results-subtext').textContent = `Analizando relaciones oficiales y caminos reales en ${state.radiusKm} km a la redonda`;
+      updateExternalPortalLinks();
+
+      const radiusMeters = state.radiusKm * 1000;
+      const waysRadius = Math.min(radiusMeters, 16000);
+
+      // Rastreo exhaustivo:
+      // 1) Todas las relaciones oficiales (GR, PR, SL, MTB, Vías Verdes, Running, Ciclismo)
+      // 2) Todos los caminos/senderos/pistas con nombre y sin nombre para coser tramos conectados
+      const query = `
+        [out:json][timeout:25];
+        (
+          relation["route"~"^(hiking|foot|running|mtb|bicycle)$"](around:${radiusMeters},${state.lat},${state.lon});
+          way["highway"~"^(path|track|footway|bridleway|cycleway)$"]["name"](around:${waysRadius},${state.lat},${state.lon});
+          way["highway"~"^(path|track|bridleway|cycleway)$"][!"name"]["access"!~"^(private|no)$"](around:${Math.min(waysRadius, 9000)},${state.lat},${state.lon});
+        );
+        out geom 180;
+      `;
+
+      let data = null;
+
+      for (const endpoint of OVERPASS_ENDPOINTS) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 22000);
+
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            body: 'data=' + encodeURIComponent(query),
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            signal: controller.signal
+          });
+
+          clearTimeout(timeoutId);
+
+          if (response.ok) {
+            data = await response.json();
+            if (data && Array.isArray(data.elements)) {
+              break;
+            }
+          }
+        } catch (err) {
+          console.warn(`Espejo Overpass ${endpoint} no disponible, probando siguiente...`);
+        }
+      }
+
+      loadingGrid.classList.add('hidden');
+
+      if (!data) {
+        state.allRoutes = [];
+        routesGrid.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        document.getElementById('results-heading').textContent = `Error de conexión con servidores cartográficos`;
+        document.getElementById('empty-state-title').textContent = 'Los servidores de OpenStreetMap están saturados';
+        document.getElementById('empty-state-desc').textContent = 'No se pudo descargar la cartografía en este instante. Pulsa en "Reintentar consulta" o reduce ligeramente el radio de búsqueda.';
+        return;
+      }
+
+      const realRoutes = parseAndStitchOverpassElements(data.elements);
+      state.allRoutes = realRoutes;
+
+      document.getElementById('empty-state-title').textContent = 'Sin rutas encontradas con estos criterios';
+      document.getElementById('empty-state-desc').textContent = 'No se encontraron rutas con estos filtros dentro del radio indicado. Amplía los kilómetros de búsqueda o cambia la actividad.';
+
+      applyFiltersAndRender();
+    }
+
+    // Une tramos conectados por extremos (nodos compartidos) y ordena miembros de relaciones
+    function stitchSegments(segments) {
+      if (!segments || segments.length === 0) return [];
+      const remaining = segments.map(s => [...s]);
+      let chain = remaining.shift();
+
+      let merged = true;
+      while (merged && remaining.length > 0) {
+        merged = false;
+        const head = chain[0];
+        const tail = chain[chain.length - 1];
+
+        let bestIdx = -1;
+        let bestMode = '';
+        let bestDist = 0.08; // Máximo 80 metros de separación entre tramos conectados
+
+        for (let i = 0; i < remaining.length; i++) {
+          const seg = remaining[i];
+          const sStart = seg[0];
+          const sEnd = seg[seg.length - 1];
+
+          const dTailStart = haversineKm(tail[0], tail[1], sStart[0], sStart[1]);
+          const dTailEnd = haversineKm(tail[0], tail[1], sEnd[0], sEnd[1]);
+          const dHeadEnd = haversineKm(head[0], head[1], sEnd[0], sEnd[1]);
+          const dHeadStart = haversineKm(head[0], head[1], sStart[0], sStart[1]);
+
+          if (dTailStart < bestDist) { bestDist = dTailStart; bestIdx = i; bestMode = 'tail-start'; }
+          if (dTailEnd < bestDist)   { bestDist = dTailEnd;   bestIdx = i; bestMode = 'tail-end'; }
+          if (dHeadEnd < bestDist)   { bestDist = dHeadEnd;   bestIdx = i; bestMode = 'head-end'; }
+          if (dHeadStart < bestDist) { bestDist = dHeadStart; bestIdx = i; bestMode = 'head-start'; }
+        }
+
+        if (bestIdx !== -1) {
+          const chosen = remaining.splice(bestIdx, 1)[0];
+          if (bestMode === 'tail-start') {
+            chain = chain.concat(chosen.slice(1));
+          } else if (bestMode === 'tail-end') {
+            chosen.reverse();
+            chain = chain.concat(chosen.slice(1));
+          } else if (bestMode === 'head-end') {
+            chain = chosen.concat(chain.slice(1));
+          } else if (bestMode === 'head-start') {
+            chosen.reverse();
+            chain = chosen.concat(chain.slice(1));
+          }
+          merged = true;
+        }
+      }
+
+      return chain;
+    }
+
+    function parseAndStitchOverpassElements(elements) {
+      const results = [];
+      const seenKeys = new Set();
+
+      // 1. Procesar relaciones oficiales de ruta
+      const relations = elements.filter(el => el.type === 'relation');
+      for (const rel of relations) {
+        const tags = rel.tags || {};
+        const rawName = (tags.name || tags.ref || '').trim();
+        if (!rawName) continue;
+
+        const memberSegments = [];
+        if (Array.isArray(rel.members)) {
+          for (const member of rel.members) {
+            if (member.type === 'way' && Array.isArray(member.geometry) && member.geometry.length > 1) {
+              memberSegments.push(member.geometry.map(pt => [pt.lat, pt.lon]));
+            }
+          }
+        }
+
+        const coords = stitchSegments(memberSegments);
+        if (coords.length < 4) continue;
+
+        const routeObj = buildRouteObject(rel.id, 'relation', rawName, tags, coords, memberSegments.length);
+        if (routeObj) {
+          const key = `${routeObj.name.toLowerCase()}-${Math.round(routeObj.distanceKm * 10)}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            results.push(routeObj);
+          }
+        }
+      }
+
+      // 2. Agrupar y coser vías/senderos con el mismo nombre
+      const ways = elements.filter(el => el.type === 'way' && Array.isArray(el.geometry) && el.geometry.length > 1);
+      const namedGroups = new Map();
+      const unnamedWays = [];
+
+      for (const w of ways) {
+        const tags = w.tags || {};
+        const name = (tags.name || tags.ref || '').trim();
+        const seg = w.geometry.map(pt => [pt.lat, pt.lon]);
+
+        if (name) {
+          const groupKey = name.toLowerCase();
+          if (!namedGroups.has(groupKey)) {
+            namedGroups.set(groupKey, { id: w.id, name, tags, segments: [] });
+          }
+          namedGroups.get(groupKey).segments.push(seg);
+        } else {
+          unnamedWays.push({ id: w.id, tags, seg });
+        }
+      }
+
+      for (const group of namedGroups.values()) {
+        const coords = stitchSegments(group.segments);
+        if (coords.length < 3) continue;
+        const routeObj = buildRouteObject(group.id, 'way', group.name, group.tags, coords, group.segments.length);
+        if (routeObj) {
+          const key = `${routeObj.name.toLowerCase()}-${Math.round(routeObj.distanceKm * 10)}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            results.push(routeObj);
+          }
+        }
+      }
+
+      // 3. Incluir senderos/pistas reales sin etiqueta 'name' (ej. veredas, cortafuegos, pistas rurales)
+      let unnamedCounter = 1;
+      for (const uw of unnamedWays) {
+        if (uw.seg.length < 4) continue;
+        const distKm = calculateTrackDistanceKm(uw.seg);
+        if (distKm < 1.2) continue;
+
+        const typeLabel = uw.tags.highway === 'path' ? 'Sendero natural'
+          : uw.tags.highway === 'track' ? 'Pista forestal'
+          : uw.tags.highway === 'bridleway' ? 'Vía pecuaria / Cordel'
+          : uw.tags.highway === 'cycleway' ? 'Vía ciclista'
+          : 'Camino rural';
+
+        const autoName = `${typeLabel} #${unnamedCounter} (${state.locationName.split(',')[0]})`;
+        const routeObj = buildRouteObject(uw.id, 'way', autoName, uw.tags, uw.seg, 1);
+        if (routeObj) {
+          unnamedCounter++;
+          results.push(routeObj);
+        }
+      }
+
+      return results;
+    }
+
+    function buildRouteObject(osmId, osmType, rawName, tags, coords, stitchedPartsCount) {
+      // Optimizar densidad de puntos sin alterar la geometría
+      let finalCoords = coords;
+      if (finalCoords.length > 400) {
+        const step = Math.ceil(finalCoords.length / 400);
+        finalCoords = finalCoords.filter((_, idx) => idx === 0 || idx === finalCoords.length - 1 || idx % step === 0);
+      }
+
+      const distanceKm = calculateTrackDistanceKm(finalCoords);
+      if (distanceKm < 0.7 || distanceKm > 220) return null;
+
+      const startPt = finalCoords[0];
+      const endPt = finalCoords[finalCoords.length - 1];
+      const distFromUser = Number(haversineKm(state.lat, state.lon, startPt[0], startPt[1]).toFixed(1));
+      if (distFromUser > state.radiusKm + 2.5) return null;
+
+      const sport = classifyOsmSport(tags, distanceKm);
+      const gapKm = haversineKm(startPt[0], startPt[1], endPt[0], endPt[1]);
+      const isCircular = gapKm < Math.max(0.35, distanceKm * 0.1);
+      const difficulty = classifyOsmDifficulty(tags, distanceKm, sport);
+      const surface = translateOsmSurface(tags, sport);
+
+      // Cálculo de índice de popularidad / "Ruta Caliente"
+      const popInfo = computePopularityScore(tags, osmType, distanceKm, stitchedPartsCount, rawName);
+
+      return {
+        id: `osm-${osmType}-${osmId}`,
+        osmType,
+        osmId,
+        name: rawName,
+        sport,
+        distanceKm,
+        duration: formatDuration(distanceKm, sport),
+        difficulty,
+        shape: isCircular ? 'Circular' : 'Lineal',
+        surface,
+        distFromUser,
+        nodesCount: finalCoords.length,
+        popularityScore: popInfo.score,
+        isHot: popInfo.isHot,
+        hotReason: popInfo.reason,
+        source: `OpenStreetMap (${osmType === 'relation' ? 'Ruta oficial' : 'Trazado unido'} #${osmId})`,
+        coords: finalCoords,
+        description: tags.description || tags.note || `Trazado real verificado en OpenStreetMap cerca de ${state.locationName}. Recorrido ${isCircular ? 'circular' : 'lineal'} de ${distanceKm} km (${stitchedPartsCount} ${stitchedPartsCount === 1 ? 'tramo' : 'tramos conectados'}) para ${SPORT_META[sport].label.toLowerCase()}.`
+      };
+    }
+
+    function computePopularityScore(tags, osmType, distanceKm, stitchedPartsCount, name) {
+      let score = 35;
+      const reasons = [];
+
+      if (osmType === 'relation') {
+        score += 30;
+        reasons.push('Ruta catalogada oficial');
+      }
+      if (tags.network && ['iwn', 'nwn', 'rwn', 'lwn', 'icn', 'ncn', 'rcn'].includes(tags.network)) {
+        score += 18;
+        reasons.push(`Red señalizada (${tags.network.toUpperCase()})`);
+      }
+      if (/^(GR|PR|SL|Vía Verde|Camino)/i.test(name) || tags.ref) {
+        score += 12;
+        if (!reasons.length) reasons.push('Sendero homologado / ref.');
+      }
+      if (tags.wikidata || tags.wikipedia) {
+        score += 15;
+        reasons.push('Interés enciclopédico');
+      }
+      if (tags.trail_visibility === 'excellent' || tags.trail_visibility === 'good') {
+        score += 8;
+      }
+      if (stitchedPartsCount >= 3) {
+        score += Math.min(12, stitchedPartsCount * 2);
+        reasons.push(`${stitchedPartsCount} tramos conectados`);
+      }
+      if (distanceKm >= 4 && distanceKm <= 35) {
+        score += 6;
+      }
+
+      score = Math.min(99, score);
+      const isHot = score >= 68;
+      const reason = reasons.length > 0 ? reasons.join(' • ') : 'Sendero frecuente en la red local';
+      return { score, isHot, reason };
+    }
+
+    function classifyOsmSport(tags, distanceKm) {
+      if (tags.route === 'mtb' || tags.mtb === 'yes' || tags['mtb:scale']) return 'mtb';
+      if (tags.route === 'bicycle' || tags.highway === 'cycleway') {
+        if (tags.surface === 'asphalt' || tags.surface === 'paved') return 'road';
+        if (tags.surface === 'gravel' || tags.surface === 'compacted' || tags.highway === 'track') return 'gravel';
+        return distanceKm > 25 ? 'road' : 'gravel';
+      }
+      if (tags.route === 'running') return 'running';
+      if (tags.sac_scale && ['mountain_hiking', 'demanding_mountain_hiking', 'alpine_hiking'].includes(tags.sac_scale)) {
+        return 'trekking';
+      }
+      if (tags.highway === 'track' && distanceKm > 13 && !tags.sac_scale) return 'gravel';
+      if (distanceKm >= 16 && tags.route === 'hiking') return 'trekking';
+      return 'hiking';
+    }
+
+    function classifyOsmDifficulty(tags, distanceKm, sport) {
+      if (tags.sac_scale && tags.sac_scale !== 'hiking') return 'Exigente';
+      if (tags['mtb:scale'] && parseInt(tags['mtb:scale'], 10) >= 2) return 'Exigente';
+      if (sport === 'road' || sport === 'gravel') {
+        return distanceKm > 45 ? 'Exigente' : (distanceKm > 20 ? 'Moderada' : 'Fácil');
+      }
+      return distanceKm > 18 ? 'Exigente' : (distanceKm > 8.5 ? 'Moderada' : 'Fácil');
+    }
+
+    function translateOsmSurface(tags, sport) {
+      const map = {
+        asphalt: 'Asfalto',
+        paved: 'Pavimentado',
+        concrete: 'Hormigón / Pista',
+        gravel: 'Grava / Pista forestal',
+        fine_gravel: 'Zahorra compacta',
+        compacted: 'Tierra compactada',
+        dirt: 'Tierra natural',
+        ground: 'Senda natural',
+        rock: 'Roca / Terreno técnico',
+        grass: 'Pradera / Sendero'
+      };
+      if (tags.surface && map[tags.surface]) return map[tags.surface];
+      if (tags.highway === 'track') return 'Pista forestal / Camino';
+      if (tags.highway === 'path') return 'Sendero estrecho';
+      if (tags.highway === 'bridleway') return 'Vía pecuaria / Cordel';
+      if (tags.highway === 'cycleway') return 'Vía ciclista';
+      return sport === 'road' ? 'Carretera / Asfalto' : 'Sendero y camino natural';
+    }
+
+    // =========================================================================
+    // 5. ENLACES EXTERNOS CENTRADOS EN COORDENADAS REALES
+    // =========================================================================
+    function updateExternalPortalLinks() {
+      const encodedName = encodeURIComponent(state.locationName);
+      const sportQuery = (state.sport === 'all' || state.sport === 'hot') ? 'senderismo' : SPORT_META[state.sport].label.toLowerCase();
+
+      document.getElementById('ext-wikiloc').href = `https://es.wikiloc.com/wikiloc/map.do?sw=${(state.lat - 0.1).toFixed(4)},${(state.lon - 0.1).toFixed(4)}&ne=${(state.lat + 0.1).toFixed(4)},${(state.lon + 0.1).toFixed(4)}&q=${encodeURIComponent(sportQuery)}`;
+      document.getElementById('ext-komoot').href = `https://www.komoot.com/es-es/discover/${encodedName}/@${state.lat.toFixed(5)},${state.lon.toFixed(5)},12z`;
+      document.getElementById('ext-waymarked').href = `https://hiking.waymarkedtrails.org/#?map=12.0/${state.lat.toFixed(4)}/${state.lon.toFixed(4)}`;
+      document.getElementById('ext-alltrails').href = `https://www.alltrails.com/es/explore?b_tl_lat=${(state.lat + 0.12).toFixed(4)}&b_tl_lng=${(state.lon - 0.12).toFixed(4)}&b_br_lat=${(state.lat - 0.12).toFixed(4)}&b_br_lng=${(state.lon + 0.12).toFixed(4)}`;
+    }
+
+    // =========================================================================
+    // 6. FILTRADO Y RENDERIZADO DE TARJETAS DE RUTAS
+    // =========================================================================
+    function applyFiltersAndRender() {
+      const sourceList = state.showingSavedOnly ? state.savedRoutes : state.allRoutes;
+
+      let filtered = sourceList.filter(route => {
+        if (!state.showingSavedOnly && route.distFromUser > state.radiusKm + 2.5) return false;
+
+        if (state.sport === 'hot') {
+          if (!route.isHot) return false;
+        } else if (state.sport !== 'all' && route.sport !== state.sport) {
+          return false;
+        }
+
+        if (state.difficultyFilter !== 'all' && route.difficulty !== state.difficultyFilter) return false;
+        if (state.shapeFilter !== 'all' && route.shape !== state.shapeFilter) return false;
+
+        if (state.maxDistanceFilter !== 'all') {
+          const maxKm = parseFloat(state.maxDistanceFilter);
+          if (route.distanceKm > maxKm) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (state.sortBy === 'popularity') return b.popularityScore - a.popularityScore || a.distFromUser - b.distFromUser;
+        if (state.sortBy === 'proximity') return a.distFromUser - b.distFromUser;
+        if (state.sortBy === 'distance_asc') return a.distanceKm - b.distanceKm;
+        if (state.sortBy === 'distance_desc') return b.distanceKm - a.distanceKm;
+        return 0;
+      });
+
+      state.filteredRoutes = filtered;
+      renderRoutesGrid(filtered);
+    }
+
+    function renderRoutesGrid(routes) {
+      const grid = document.getElementById('routes-grid');
+      const emptyState = document.getElementById('empty-state');
+      const heading = document.getElementById('results-heading');
+      const subtext = document.getElementById('results-subtext');
+
+      if (state.showingSavedOnly) {
+        heading.textContent = `Rutas guardadas Offline (${routes.length})`;
+        subtext.textContent = 'Almacenadas en tu móvil para consultar sin conexión en montaña';
+      } else if (state.sport === 'hot') {
+        heading.textContent = `🔥 ${routes.length} Rutas Calientes en ${state.locationName}`;
+        subtext.textContent = `Itinerarios más transitados, señalizados y emblemáticos en ${state.radiusKm} km`;
+      } else {
+        heading.textContent = `${routes.length} rutas reales en ${state.locationName}`;
+        subtext.textContent = `Radio de ${state.radiusKm} km • Pulsa una ruta para abrir el mapa topográfico y navegar con tu GPS`;
+      }
+
+      if (routes.length === 0) {
+        grid.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      grid.classList.remove('hidden');
+
+      grid.innerHTML = routes.map(route => {
+        const meta = SPORT_META[route.sport] || SPORT_META.hiking;
+        const isSaved = state.savedRoutes.some(r => r.id === route.id);
+        const diffColor = route.difficulty === 'Fácil'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : route.difficulty === 'Moderada'
+            ? 'bg-amber-50 text-amber-700 border-amber-200'
+            : 'bg-rose-50 text-rose-700 border-rose-200';
+
+        const miniTrackSvg = generateMiniTrackSvg(route.coords, route.isHot ? '#f97316' : meta.color);
+
+        return `
+          <article class="group bg-white rounded-3xl border ${route.isHot ? 'border-orange-200 hover:border-orange-500' : 'border-gray-200/90 hover:border-komoot-green'} shadow-xs hover:shadow-lg transition-all overflow-hidden flex flex-col justify-between cursor-pointer" onclick="openRouteDetail('${route.id}')">
+            <div>
+              <div class="relative h-36 bg-gradient-to-br from-alpine-900 via-alpine-800 to-emerald-950 p-4 flex items-center justify-center overflow-hidden">
+                <div class="absolute inset-0 opacity-15" style="background-image: radial-gradient(#58d68d 1px, transparent 1px); background-size: 16px 16px;"></div>
+
+                ${miniTrackSvg}
+
+                <div class="absolute top-3 left-3 flex items-center gap-1.5">
+                  <span class="px-2.5 py-1 rounded-full text-xs font-bold text-white flex items-center gap-1.5 shadow-sm" style="background-color: ${meta.color}">
+                    <i class="fa-solid ${meta.icon}"></i>
+                    ${meta.label}
+                  </span>
+                  ${route.isHot ? '<span class="px-2 py-1 rounded-full text-[11px] font-extrabold bg-orange-500 text-white shadow-sm">🔥 Caliente</span>' : ''}
+                </div>
+
+                <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-black/55 text-white backdrop-blur-xs">
+                  <i class="fa-solid fa-location-dot text-emerald-400 mr-1"></i>A ${route.distFromUser} km
+                </span>
+
+                <span class="absolute bottom-2.5 left-3 text-[11px] font-medium text-emerald-200/90">
+                  <i class="fa-solid ${route.shape === 'Circular' ? 'fa-arrows-spin' : 'fa-arrow-right-long'} mr-1"></i>${route.shape}
+                </span>
+
+                ${isSaved ? '<span class="absolute bottom-2.5 right-3 text-[11px] font-bold text-amber-300"><i class="fa-solid fa-bookmark mr-1"></i>Offline</span>' : ''}
+              </div>
+
+              <div class="p-4 sm:p-5">
+                <h3 class="font-display font-bold text-base sm:text-lg text-gray-900 group-hover:text-komoot-green transition line-clamp-2 leading-snug mb-2">
+                  ${route.name}
+                </h3>
+
+                <div class="flex items-center gap-2 mb-4">
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-lg border ${diffColor}">
+                    ${route.difficulty}
+                  </span>
+                  <span class="text-xs text-gray-500 truncate">
+                    <i class="fa-solid fa-shoe-prints mr-1 text-gray-400"></i>${route.surface}
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 bg-gray-50 rounded-2xl p-2.5 border border-gray-100 text-center">
+                  <div>
+                    <span class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Distancia</span>
+                    <span class="font-display font-extrabold text-sm text-gray-900">${route.distanceKm} km</span>
+                  </div>
+                  <div class="border-x border-gray-200/80">
+                    <span class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Estimado</span>
+                    <span class="font-display font-extrabold text-sm text-gray-900">${route.duration}</span>
+                  </div>
+                  <div>
+                    <span class="block text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Popularidad</span>
+                    <span class="font-display font-extrabold text-sm ${route.isHot ? 'text-orange-600' : 'text-komoot-green'}">${route.popularityScore}%</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="px-5 pb-4 pt-1 flex items-center justify-between">
+              <span class="text-[11px] text-gray-400 truncate max-w-[175px]">${route.hotReason}</span>
+              <span class="text-xs font-bold text-komoot-green group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
+                Abrir mapa <i class="fa-solid fa-chevron-right text-[10px]"></i>
+              </span>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function generateMiniTrackSvg(coords, strokeColor) {
+      if (!coords || coords.length < 2) return '';
+      const lats = coords.map(c => c[0]);
+      const lons = coords.map(c => c[1]);
+      const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+      const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+      const spanLat = Math.max(0.0004, maxLat - minLat);
+      const spanLon = Math.max(0.0004, maxLon - minLon);
+
+      const pts = coords.map(c => {
+        const x = 15 + ((c[1] - minLon) / spanLon) * 150;
+        const y = 75 - ((c[0] - minLat) / spanLat) * 60;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+
+      const first = pts.split(' ')[0].split(',');
+      return `
+        <svg class="w-44 h-20 relative z-10 drop-shadow-md" viewBox="0 0 180 90">
+          <polyline fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+          <polyline fill="none" stroke="${strokeColor}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+          <circle cx="${first[0]}" cy="${first[1]}" r="4.5" fill="#ffffff" stroke="${strokeColor}" stroke-width="2.5" />
+        </svg>
+      `;
+    }
+
+    // =========================================================================
+    // 7. VISOR DETALLADO DE RUTA Y MAPA TOPOGRÁFICO LEAFLET
+    // =========================================================================
+    function openRouteDetail(routeId) {
+      const route = [...state.allRoutes, ...state.savedRoutes].find(r => r.id === routeId);
+      if (!route) return;
+
+      state.selectedRoute = route;
+      stopLiveOrSimulatedGps();
+
+      const modal = document.getElementById('route-detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.body.style.overflow = 'hidden';
+
+      const meta = SPORT_META[route.sport] || SPORT_META.hiking;
+      document.getElementById('detail-sport-badge').textContent = meta.label;
+      document.getElementById('detail-sport-badge').style.backgroundColor = meta.color;
+      document.getElementById('detail-difficulty-badge').textContent = route.difficulty;
+
+      const hotBadge = document.getElementById('detail-hot-badge');
+      if (route.isHot) hotBadge.classList.remove('hidden');
+      else hotBadge.classList.add('hidden');
+
+      document.getElementById('detail-title').textContent = route.name;
+      document.getElementById('detail-distance').textContent = `${route.distanceKm} km`;
+      document.getElementById('detail-duration').textContent = route.duration;
+      document.getElementById('detail-shape').textContent = route.shape;
+      document.getElementById('detail-popularity').textContent = `${route.popularityScore}%`;
+
+      document.getElementById('detail-surface').textContent = route.surface;
+      document.getElementById('detail-dist-from-user').textContent = `A ${route.distFromUser} km de tu ubicación`;
+      document.getElementById('detail-hot-reason').textContent = route.hotReason;
+      document.getElementById('detail-source').textContent = route.source;
+      document.getElementById('detail-description').textContent = route.description;
+
+      updateSaveButtonUI();
+      renderGeometricChart(route);
+      renderWaypointsList(route);
+
+      setTimeout(() => {
+        initOrUpdateLeafletMap(route);
+        if (state.hasRealGpsFix) {
+          startLiveGpsTracking(false);
+        }
+      }, 60);
+    }
+
+    function closeRouteDetail() {
+      stopLiveOrSimulatedGps();
+      const modal = document.getElementById('route-detail-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      document.body.style.overflow = '';
+    }
+
+    function initOrUpdateLeafletMap(route) {
+      if (!state.map) {
+        state.map = L.map('route-map', { zoomControl: true });
+
+        state.mapLayers = {
+          topo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+            maxZoom: 17,
+            attribution: '© OpenTopoMap (CC-BY-SA)'
+          }),
+          osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap'
+          }),
+          sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 18,
+            attribution: '© Esri World Imagery'
+          })
+        };
+
+        state.mapLayers.topo.addTo(state.map);
+
+        state.map.on('dragstart', () => {
+          state.autoPanUser = false;
+        });
+      }
+
+      state.map.invalidateSize();
+
+      if (state.routePolyline) state.map.removeLayer(state.routePolyline);
+      state.routeMarkers.forEach(m => state.map.removeLayer(m));
+      state.routeMarkers = [];
+
+      const meta = SPORT_META[route.sport] || SPORT_META.hiking;
+      const lineColor = route.isHot ? '#f97316' : meta.color;
+
+      const outline = L.polyline(route.coords, {
+        color: '#ffffff',
+        weight: 8,
+        opacity: 0.9,
+        lineJoin: 'round'
+      }).addTo(state.map);
+
+      const mainLine = L.polyline(route.coords, {
+        color: lineColor,
+        weight: 5,
+        opacity: 0.98,
+        lineJoin: 'round'
+      }).addTo(state.map);
+
+      state.routePolyline = L.featureGroup([outline, mainLine]).addTo(state.map);
+
+      const startIcon = L.divIcon({
+        className: '',
+        html: `<div class="w-8 h-8 rounded-full bg-komoot-green text-white border-2 border-white shadow-md flex items-center justify-center text-xs"><i class="fa-solid fa-play"></i></div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+
+      const endCoord = route.coords[route.coords.length - 1];
+      const endIcon = L.divIcon({
+        className: '',
+        html: `<div class="w-8 h-8 rounded-full bg-orange-500 text-white border-2 border-white shadow-md flex items-center justify-center text-xs"><i class="fa-solid fa-flag-checkered"></i></div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+
+      const mStart = L.marker(route.coords[0], { icon: startIcon })
+        .bindPopup(`<b>Inicio del sendero</b><br>${route.name}`)
+        .addTo(state.map);
+
+      const mEnd = L.marker(endCoord, { icon: endIcon })
+        .bindPopup(`<b>${route.shape === 'Circular' ? 'Fin del circuito' : 'Final de ruta'}</b><br>${route.distanceKm} km`)
+        .addTo(state.map);
+
+      state.routeMarkers.push(mStart, mEnd);
+      state.map.fitBounds(mainLine.getBounds(), { padding: [40, 40] });
+    }
+
+    document.querySelectorAll('.map-layer-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetLayer = btn.dataset.layer;
+        if (!state.map || targetLayer === state.activeLayerKey) return;
+
+        state.map.removeLayer(state.mapLayers[state.activeLayerKey]);
+        state.mapLayers[targetLayer].addTo(state.map);
+        state.activeLayerKey = targetLayer;
+
+        document.querySelectorAll('.map-layer-btn').forEach(b => {
+          b.classList.remove('bg-alpine-900', 'text-white', 'font-bold');
+          b.classList.add('text-gray-700', 'font-semibold');
+        });
+        btn.classList.add('bg-alpine-900', 'text-white', 'font-bold');
+        btn.classList.remove('text-gray-700', 'font-semibold');
+      });
+    });
+
+    // =========================================================================
+    // 8. NAVEGACIÓN GPS EN VIVO DENTRO DE LA RUTA (WATCHPOSITION)
+    // =========================================================================
+    function toggleLiveGpsTracking() {
+      if (state.isLiveGpsActive) {
+        stopLiveOrSimulatedGps();
+      } else {
+        startLiveGpsTracking(true);
+      }
+    }
+
+    function startLiveGpsTracking(autoPan = true) {
+      if (!navigator.geolocation) {
+        showDiagnostic('GPS no disponible', 'Tu navegador no soporta seguimiento GPS en vivo.', true);
+        return;
+      }
+
+      stopLiveOrSimulatedGps();
+      state.isLiveGpsActive = true;
+      state.autoPanUser = autoPan;
+
+      const btn = document.getElementById('btn-toggle-live-gps');
+      btn.classList.replace('bg-blue-600', 'bg-rose-600');
+      btn.classList.replace('hover:bg-blue-700', 'hover:bg-rose-700');
+      document.getElementById('live-gps-btn-text').textContent = 'Detener GPS';
+      document.getElementById('btn-center-user-gps').classList.remove('hidden');
+
+      const panel = document.getElementById('live-telemetry-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('telemetry-mode-label').textContent = 'GPS SATÉLITE EN VIVO';
+
+      state.watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          state.lat = pos.coords.latitude;
+          state.lon = pos.coords.longitude;
+          state.lastGpsAccuracy = pos.coords.accuracy;
+          state.hasRealGpsFix = true;
+          updateGpsStatusStrip();
+
+          updateUserPositionOnTrail(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            pos.coords.accuracy,
+            null,
+            pos.coords.speed,
+            pos.coords.heading
+          );
+        },
+        (err) => {
+          document.getElementById('tel-guidance-text').innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-400"></i><span>Sin fijación GPS (${err.message}). Puedes usar "Simular recorrido" para probar el track.</span>`;
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 15000
+        }
+      );
+    }
+
+    function toggleSimulatedTrailWalk() {
+      if (state.simInterval) {
+        stopLiveOrSimulatedGps();
+        return;
+      }
+
+      stopLiveOrSimulatedGps();
+      const route = state.selectedRoute;
+      if (!route || !route.coords.length) return;
+
+      state.simStepIndex = 0;
+      state.autoPanUser = true;
+      document.getElementById('sim-gps-btn-text').textContent = 'Detener simulación';
+      document.getElementById('btn-center-user-gps').classList.remove('hidden');
+
+      const panel = document.getElementById('live-telemetry-panel');
+      panel.classList.remove('hidden');
+      document.getElementById('telemetry-mode-label').textContent = 'SIMULACIÓN SOBRE EL SENDERO';
+
+      const stepFn = () => {
+        const pt = route.coords[state.simStepIndex];
+        updateUserPositionOnTrail(pt[0], pt[1], 6, state.simStepIndex, 1.35, null);
+        state.simStepIndex = (state.simStepIndex + 1) % route.coords.length;
+      };
+
+      stepFn();
+      state.simInterval = setInterval(stepFn, 1100);
+    }
+
+    function stopLiveOrSimulatedGps() {
+      if (state.watchId !== null) {
+        navigator.geolocation.clearWatch(state.watchId);
+        state.watchId = null;
+      }
+      if (state.simInterval) {
+        clearInterval(state.simInterval);
+        state.simInterval = null;
+      }
+      state.isLiveGpsActive = false;
+
+      const btn = document.getElementById('btn-toggle-live-gps');
+      btn.classList.remove('bg-rose-600', 'hover:bg-rose-700');
+      btn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+      document.getElementById('live-gps-btn-text').textContent = 'Seguir mi GPS en vivo';
+      document.getElementById('sim-gps-btn-text').textContent = 'Simular recorrido';
+      document.getElementById('btn-center-user-gps').classList.add('hidden');
+      document.getElementById('live-telemetry-panel').classList.add('hidden');
+
+      if (state.map && state.userGpsMarker) {
+        state.map.removeLayer(state.userGpsMarker);
+        state.userGpsMarker = null;
+      }
+      if (state.map && state.userAccuracyCircle) {
+        state.map.removeLayer(state.userAccuracyCircle);
+        state.userAccuracyCircle = null;
+      }
+    }
+
+    function updateUserPositionOnTrail(lat, lon, accuracy = 10, forcedIndex = null, speedMps = null, headingDeg = null) {
+      const route = state.selectedRoute;
+      if (!state.map || !route) return;
+
+      const pulseIcon = L.divIcon({
+        className: '',
+        html: `<div class="gps-pulse-marker"><div class="gps-pulse-ring"></div><div class="gps-pulse-core"></div></div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+
+      if (!state.userGpsMarker) {
+        state.userGpsMarker = L.marker([lat, lon], { icon: pulseIcon, zIndexOffset: 1000 }).addTo(state.map);
+        state.userAccuracyCircle = L.circle([lat, lon], {
+          radius: accuracy,
+          color: '#2563eb',
+          fillColor: '#3b82f6',
+          fillOpacity: 0.16,
+          weight: 1.5
+        }).addTo(state.map);
+      } else {
+        state.userGpsMarker.setLatLng([lat, lon]);
+        state.userAccuracyCircle.setLatLng([lat, lon]).setRadius(accuracy);
+      }
+
+      if (state.autoPanUser) {
+        state.map.panTo([lat, lon], { animate: true });
+      }
+
+      let minKm = Infinity;
+      let closestIdx = 0;
+
+      if (forcedIndex !== null) {
+        minKm = 0;
+        closestIdx = forcedIndex;
+      } else {
+        route.coords.forEach((pt, idx) => {
+          const d = haversineKm(lat, lon, pt[0], pt[1]);
+          if (d < minKm) {
+            minKm = d;
+            closestIdx = idx;
+          }
+        });
+      }
+
+      const distMeters = Math.round(minKm * 1000);
+      const progressPct = Math.round((closestIdx / Math.max(1, route.coords.length - 1)) * 100);
+      const remainingKm = Math.max(0, route.distanceKm * (1 - progressPct / 100)).toFixed(1);
+
+      document.getElementById('telemetry-accuracy-pill').textContent = `±${Math.round(accuracy)} m`;
+      document.getElementById('tel-dist-trail').textContent = distMeters < 1000 ? `${distMeters} m` : `${minKm.toFixed(1)} km`;
+      document.getElementById('tel-dist-remaining').textContent = `${remainingKm} km`;
+      document.getElementById('tel-progress').textContent = `${progressPct}%`;
+      document.getElementById('tel-live-coords').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+
+      const speedKmh = (speedMps !== null && !isNaN(speedMps)) ? `${(speedMps * 3.6).toFixed(1)} km/h` : '-- km/h';
+      const headingStr = (headingDeg !== null && !isNaN(headingDeg)) ? ` • ${Math.round(headingDeg)}°` : '';
+      document.getElementById('tel-speed-heading').textContent = `Vel: ${speedKmh}${headingStr}`;
+
+      const guidanceText = document.getElementById('tel-guidance-text');
+      if (distMeters <= 50) {
+        guidanceText.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400"></i><span>Estás sobre el sendero (${distMeters} m del eje). Sigue el trazado marcado.</span>`;
+      } else {
+        guidanceText.innerHTML = `<i class="fa-solid fa-compass text-amber-400"></i><span>Te encuentras a ${distMeters < 1000 ? distMeters + ' m' : minKm.toFixed(1) + ' km'} del punto más cercano del sendero.</span>`;
+      }
+    }
+
+    // =========================================================================
+    // 9. GRÁFICO DE TRAZADO, WAYPOINTS, OFFLINE Y DESCARGA GPX
+    // =========================================================================
+    function renderGeometricChart(route) {
+      const svg = document.getElementById('elevation-svg');
+      document.getElementById('elev-mid-km').textContent = `${(route.distanceKm / 2).toFixed(1)} km`;
+      document.getElementById('elev-end-km').textContent = `${route.distanceKm} km`;
+
+      const coords = route.coords;
+      const sampleCount = Math.min(40, coords.length);
+      const step = Math.max(1, Math.floor(coords.length / sampleCount));
+      const pts = [];
+
+      for (let i = 0; i < coords.length; i += step) {
+        const progress = i / Math.max(1, coords.length - 1);
+        const x = progress * 360;
+        const delta = Math.abs(coords[i][0] - coords[0][0]) + Math.abs(coords[i][1] - coords[0][1]);
+        pts.push({ x, delta });
+      }
+
+      const maxDelta = Math.max(0.001, ...pts.map(p => p.delta));
+      const polylinePts = pts.map(p => {
+        const y = 80 - (p.delta / maxDelta) * 64;
+        return `${p.x.toFixed(1)},${y.toFixed(1)}`;
+      });
+
+      const areaPts = `0,90 ${polylinePts.join(' ')} 360,90`;
+      svg.innerHTML = `
+        <defs>
+          <linearGradient id="trackGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#6aa127" stop-opacity="0.4" />
+            <stop offset="100%" stop-color="#6aa127" stop-opacity="0.04" />
+          </linearGradient>
+        </defs>
+        <polygon points="${areaPts}" fill="url(#trackGrad)" />
+        <polyline fill="none" stroke="#6aa127" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${polylinePts.join(' ')}" />
+      `;
+    }
+
+    function renderWaypointsList(route) {
+      const container = document.getElementById('detail-waypoints-list');
+      const midIdx = Math.floor(route.coords.length / 2);
+      const waypoints = [
+        { title: 'Inicio del itinerario', km: '0.0 km', coord: route.coords[0], icon: 'fa-play text-komoot-green' },
+        { title: 'Punto intermedio del track', km: `${(route.distanceKm / 2).toFixed(1)} km`, coord: route.coords[midIdx], icon: 'fa-location-pin text-amber-500' },
+        { title: route.shape === 'Circular' ? 'Cierre del circuito' : 'Final del sendero', km: `${route.distanceKm} km`, coord: route.coords[route.coords.length - 1], icon: 'fa-flag-checkered text-orange-600' }
+      ];
+
+      container.innerHTML = waypoints.map(wp => `
+        <div class="flex items-center justify-between bg-gray-50 px-3.5 py-2.5 rounded-xl border border-gray-100 text-xs">
+          <div class="flex items-center gap-2.5">
+            <i class="fa-solid ${wp.icon} w-4 text-center"></i>
+            <div>
+              <div class="font-semibold text-gray-800">${wp.title}</div>
+              <div class="text-[11px] font-mono text-gray-400">${wp.coord[0].toFixed(5)}, ${wp.coord[1].toFixed(5)}</div>
+            </div>
+          </div>
+          <span class="font-bold text-gray-600 bg-white px-2 py-1 rounded-lg border border-gray-200">${wp.km}</span>
+        </div>
+      `).join('');
+    }
+
+    function toggleSaveCurrentRoute() {
+      const route = state.selectedRoute;
+      if (!route) return;
+
+      const idx = state.savedRoutes.findIndex(r => r.id === route.id);
+      if (idx >= 0) {
+        state.savedRoutes.splice(idx, 1);
+        showDiagnostic('Ruta eliminada de Offline', 'Se ha quitado esta ruta de la memoria local del dispositivo.', false);
+      } else {
+        state.savedRoutes.push(route);
+        showDiagnostic('Ruta guardada para uso Offline', 'El trazado GPS queda almacenado en este teléfono para seguirlo incluso en modo avión o sin cobertura.', false);
+      }
+
+      localStorage.setItem('senderox_saved_routes_v3', JSON.stringify(state.savedRoutes));
+      updateSavedBadge();
+      updateSaveButtonUI();
+      applyFiltersAndRender();
+    }
+
+    function updateSavedBadge() {
+      document.getElementById('saved-count-badge').textContent = state.savedRoutes.length;
+    }
+
+    function updateSaveButtonUI() {
+      const btn = document.getElementById('btn-detail-save');
+      const isSaved = state.selectedRoute && state.savedRoutes.some(r => r.id === state.selectedRoute.id);
+      btn.innerHTML = isSaved
+        ? '<i class="fa-solid fa-bookmark text-amber-400"></i><span class="hidden sm:inline text-amber-300">Guardada</span>'
+        : '<i class="fa-regular fa-bookmark"></i><span class="hidden sm:inline">Offline</span>';
+    }
+
+    function downloadCurrentRouteGpx() {
+      const route = state.selectedRoute;
+      if (!route) return;
+
+      const trkpts = route.coords.map(pt => `      <trkpt lat="${pt[0]}" lon="${pt[1]}"></trkpt>`).join('\n');
+
+      const gpxContent = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="SENDEROX PWA" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>${route.name}</name>
+    <desc>${route.source}</desc>
+  </metadata>
+  <trk>
+    <name>${route.name}</name>
+    <type>${route.sport}</type>
+    <trkseg>
+${trkpts}
+    </trkseg>
+  </trk>
+</gpx>`;
+
+      const blob = new Blob([gpxContent], { type: 'application/gpx+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${route.name.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.gpx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // =========================================================================
+    // 10. BÚSQUEDA MANUAL DE MUNICIPIOS / SIERRAS (NOMINATIM)
+    // =========================================================================
+    async function searchPlaceByName(query) {
+      if (!query || !query.trim()) return;
+      state.showingSavedOnly = false;
+      state.hasRealGpsFix = false;
+      state.lastGpsAccuracy = null;
+
+      document.getElementById('results-heading').textContent = `Localizando "${query}"...`;
+
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=es&q=${encodeURIComponent(query)}`);
+        const results = await res.json();
+        if (results && results.length > 0) {
+          state.lat = parseFloat(results[0].lat);
+          state.lon = parseFloat(results[0].lon);
+          state.locationName = results[0].display_name.split(',').slice(0, 2).join(',').trim();
+          document.getElementById('header-location-label').textContent = state.locationName;
+          document.getElementById('location-search-input').value = state.locationName;
+          updateGpsStatusStrip();
+          fetchRealRoutesFromOverpass();
+        } else {
+          showDiagnostic('Localidad no encontrada', `No se encontraron coordenadas para "${query}". Prueba con el nombre de un municipio, sierra o parque natural.`, true);
+        }
+      } catch (e) {
+        showDiagnostic('Error de red', 'No se pudo consultar el servicio de búsqueda geográfica.', true);
+      }
+    }
+
+    function dismissSplashScreen() {
+      const splash = document.getElementById('splash-screen');
+      splash.style.opacity = '0';
+      splash.style.pointerEvents = 'none';
+      setTimeout(() => splash.classList.add('hidden'), 350);
+    }
+
+    function openSplashScreen() {
+      const splash = document.getElementById('splash-screen');
+      splash.classList.remove('hidden');
+      splash.style.pointerEvents = 'auto';
+      requestAnimationFrame(() => {
+        splash.style.opacity = '1';
+      });
+    }
+
+    // =========================================================================
+    // 11. EVENTOS E INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateSavedBadge();
+      updateGpsStatusStrip();
+
+      if (IS_EMBEDDED_WEBVIEW || (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1')) {
+        document.getElementById('splash-embedded-warning').classList.remove('hidden');
+      }
+
+      // Carátula
+      document.getElementById('btn-enter-gps').addEventListener('click', () => connectDeviceGps(true));
+      document.getElementById('btn-enter-manual').addEventListener('click', () => {
+        dismissSplashScreen();
+        fetchRealRoutesFromOverpass();
+      });
+      document.getElementById('btn-splash-search').addEventListener('click', () => {
+        const val = document.getElementById('splash-search-input').value;
+        dismissSplashScreen();
+        if (val.trim()) searchPlaceByName(val);
+        else fetchRealRoutesFromOverpass();
+      });
+      document.getElementById('splash-search-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          dismissSplashScreen();
+          if (e.target.value.trim()) searchPlaceByName(e.target.value);
+          else fetchRealRoutesFromOverpass();
+        }
+      });
+      document.getElementById('btn-show-splash').addEventListener('click', openSplashScreen);
+
+      // Botones GPS del dispositivo
+      document.getElementById('btn-header-gps').addEventListener('click', () => connectDeviceGps(false));
+      document.getElementById('btn-use-gps-box').addEventListener('click', () => connectDeviceGps(false));
+
+      // Buscador por texto
+      document.getElementById('btn-search-place').addEventListener('click', () => {
+        searchPlaceByName(document.getElementById('location-search-input').value);
+      });
+      document.getElementById('location-search-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') searchPlaceByName(e.target.value);
+      });
+
+      // Zonas predefinidas
+      document.querySelectorAll('.preset-loc-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.lat = parseFloat(btn.dataset.lat);
+          state.lon = parseFloat(btn.dataset.lon);
+          state.locationName = btn.dataset.name;
+          state.hasRealGpsFix = false;
+          state.lastGpsAccuracy = null;
+          state.showingSavedOnly = false;
+          document.getElementById('header-location-label').textContent = state.locationName;
+          document.getElementById('location-search-input').value = state.locationName;
+          updateGpsStatusStrip();
+          fetchRealRoutesFromOverpass();
+        });
+      });
+
+      // Radio en kilómetros
+      const radiusSlider = document.getElementById('radius-slider');
+      radiusSlider.addEventListener('input', (e) => {
+        state.radiusKm = parseInt(e.target.value, 10);
+        document.getElementById('radius-value-label').textContent = `${state.radiusKm} km`;
+      });
+      radiusSlider.addEventListener('change', () => {
+        state.showingSavedOnly = false;
+        fetchRealRoutesFromOverpass();
+      });
+
+      // Selector de deportes y Rutas Calientes
+      document.querySelectorAll('.sport-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          state.sport = pill.dataset.sport;
+          document.querySelectorAll('.sport-pill').forEach(p => {
+            p.classList.remove('active', 'bg-komoot-green', 'bg-orange-500', 'text-white', 'font-bold', 'shadow-xs');
+            if (p.dataset.sport === 'hot') {
+              p.classList.add('bg-orange-50', 'text-orange-700', 'font-bold');
+            } else {
+              p.classList.add('bg-gray-100', 'text-gray-700', 'font-semibold');
+            }
+          });
+
+          if (pill.dataset.sport === 'hot') {
+            pill.classList.remove('bg-orange-50', 'text-orange-700');
+            pill.classList.add('active', 'bg-orange-500', 'text-white', 'font-bold', 'shadow-xs');
+          } else {
+            pill.classList.remove('bg-gray-100', 'text-gray-700', 'font-semibold');
+            pill.classList.add('active', 'bg-komoot-green', 'text-white', 'font-bold', 'shadow-xs');
+          }
+
+          updateExternalPortalLinks();
+          applyFiltersAndRender();
+        });
+      });
+
+      // Filtros técnicos
+      document.getElementById('filter-distance').addEventListener('change', (e) => {
+        state.maxDistanceFilter = e.target.value;
+        applyFiltersAndRender();
+      });
+      document.getElementById('filter-difficulty').addEventListener('change', (e) => {
+        state.difficultyFilter = e.target.value;
+        applyFiltersAndRender();
+      });
+      document.getElementById('filter-shape').addEventListener('change', (e) => {
+        state.shapeFilter = e.target.value;
+        applyFiltersAndRender();
+      });
+      document.getElementById('filter-sort').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        applyFiltersAndRender();
+      });
+
+      // Reintentar y restablecer
+      document.getElementById('btn-retry-search').addEventListener('click', fetchRealRoutesFromOverpass);
+      document.getElementById('btn-reset-filters').addEventListener('click', () => {
+        state.sport = 'all';
+        state.maxDistanceFilter = 'all';
+        state.difficultyFilter = 'all';
+        state.shapeFilter = 'all';
+        state.showingSavedOnly = false;
+        document.getElementById('filter-distance').value = 'all';
+        document.getElementById('filter-difficulty').value = 'all';
+        document.getElementById('filter-shape').value = 'all';
+        document.querySelector('.sport-pill[data-sport="all"]').click();
+      });
+
+      // Rutas guardadas Offline
+      document.getElementById('btn-saved-routes').addEventListener('click', () => {
+        state.showingSavedOnly = !state.showingSavedOnly;
+        applyFiltersAndRender();
+      });
+
+      // Visor de ruta y controles GPS en vivo
+      document.getElementById('btn-close-detail').addEventListener('click', closeRouteDetail);
+      document.getElementById('btn-toggle-live-gps').addEventListener('click', toggleLiveGpsTracking);
+      document.getElementById('btn-center-user-gps').addEventListener('click', () => {
+        state.autoPanUser = true;
+        if (state.map && state.userGpsMarker) {
+          state.map.setView(state.userGpsMarker.getLatLng(), 16, { animate: true });
+        }
+      });
+      document.getElementById('btn-simulate-gps').addEventListener('click', toggleSimulatedTrailWalk);
+      document.getElementById('btn-recenter-route').addEventListener('click', () => {
+        state.autoPanUser = false;
+        if (state.map && state.routePolyline) {
+          state.map.fitBounds(state.routePolyline.getBounds(), { padding: [40, 40] });
+        }
+      });
+      document.getElementById('btn-detail-save').addEventListener('click', toggleSaveCurrentRoute);
+      document.getElementById('btn-detail-gpx').addEventListener('click', downloadCurrentRouteGpx);
+    });
+  </script>
+</body>
+</html>
